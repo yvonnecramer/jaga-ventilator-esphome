@@ -1,0 +1,231 @@
+# Jaga Strada Hybrid - ventilatorsturing via een tussenprint
+# Atom S3 Lite + LM358, zie de README voor de hardware.
+#
+# Per Jaga pas je alleen het blok "substitutions" aan.
+# Het blok "Basis" hieronder is een voorbeeld: gebruik gerust de regels
+# die ESPHome zelf aanmaakt als je een nieuw apparaat toevoegt, en plak
+# dan alles vanaf "output:" eronder (en de substitutions bovenaan).
+
+substitutions:
+  # Naam van dit apparaat (kleine letters en streepjes) en de naam in Home Assistant
+  apparaat: "jaga-kamer"
+  naam: "Jaga kamer"
+  # Spanningen die deze Jaga zelf op het paneel geeft (gemeten met de multimeter)
+  stand1_v: "10.75"
+  stand2_v: "12.6"
+  stand3_v: "21.5"
+  # Grenzen waarmee de Atom de paneelstand herkent uit Jaga vraag
+  grens_aan: "5.0"
+  grens_1_2: "11.7"
+  grens_2_3: "17.0"
+  # Bereik van de schuif: 1% en 100%
+  min_v: "5.0"
+  max_v: "21.5"
+  # IJkwaarden van deze print
+  vol_v: "21.6"
+  meetfactor: "11.0"
+  # Startstoot
+  stoot_v: "12.0"
+  stoot_ms: "8000"
+
+# ---------- Basis (voorbeeld) ----------
+esphome:
+  name: ${apparaat}
+  friendly_name: ${naam}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_sleutel
+
+ota:
+  - platform: esphome
+    password: !secret ota_wachtwoord
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${apparaat}-noodnet"
+    password: !secret noodnet_wachtwoord
+
+captive_portal:
+
+# ---------- De regeling ----------
+output:
+  - platform: ledc
+    pin: GPIO6
+    id: pwm_uit
+    frequency: 10000Hz
+
+globals:
+  - id: stand
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: laatste_stand
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: kandidaat
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: teller
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: draait
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: stoot_tot
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  # De met de schuif gekozen snelheid; blijft bewaard na een herstart
+  - id: gekozen_pct
+    type: float
+    restore_value: yes
+    initial_value: '100'
+
+sensor:
+  - platform: adc
+    pin: GPIO5
+    id: jaga_vraag
+    name: "Jaga vraag"
+    attenuation: 12db
+    update_interval: 1s
+    unit_of_measurement: "V"
+    accuracy_decimals: 1
+    filters:
+      - multiply: ${meetfactor}
+      - median:
+          window_size: 5
+          send_every: 1
+          send_first_at: 1
+      - delta: 0.1
+  - platform: template
+    id: paneelstand
+    name: "Paneelstand"
+    accuracy_decimals: 0
+    update_interval: never
+
+binary_sensor:
+  - platform: template
+    id: jaga_aan
+    name: "Jaga vraagt ventilator"
+    lambda: 'return id(stand) > 0;'
+
+number:
+  - platform: template
+    id: snelheid
+    name: "Ventilator snelheid"
+    min_value: 0
+    max_value: 100
+    step: 1
+    unit_of_measurement: "%"
+    mode: slider
+    optimistic: true
+    initial_value: 0
+    # Alleen bij verschuiven vanuit Home Assistant, niet als de Atom de schuif zelf bijwerkt
+    set_action:
+      - lambda: |-
+          id(gekozen_pct) = x;
+          if (!id(ha_snelheid).state) id(ha_snelheid).turn_on();
+          if (x <= 0.0f) {
+            if (id(forceer).state) id(forceer).turn_off();
+          } else if (id(stand) == 0 && !id(forceer).state) {
+            id(forceer).turn_on();
+          }
+
+button:
+  - platform: template
+    name: "Auto"
+    on_press:
+      - switch.turn_off: ha_snelheid
+      - switch.turn_off: forceer
+
+switch:
+  - platform: template
+    id: ha_snelheid
+    name: "Home Assistant bepaalt snelheid"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+  - platform: template
+    id: forceer
+    name: "Ook draaien zonder Jaga"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+# De hele regeling: twee keer per seconde kijken wat de ventilator moet doen
+interval:
+  - interval: 500ms
+    then:
+      - lambda: |-
+          float v = id(jaga_vraag).state;
+          if (std::isnan(v)) return;
+
+          // 1. Paneelstand herkennen; pas overnemen na 2 seconden stabiel
+          int ruw = v < ${grens_aan} ? 0 : v < ${grens_1_2} ? 1 : v < ${grens_2_3} ? 2 : 3;
+          if (ruw == id(kandidaat)) {
+            if (id(teller) < 100) id(teller)++;
+          } else {
+            id(kandidaat) = ruw;
+            id(teller) = 1;
+          }
+          if (!id(paneelstand).has_state()) id(paneelstand).publish_state(id(stand));
+          if (id(teller) >= 4 && ruw != id(stand)) {
+            if (ruw > 0) {
+              // Andere stand gekozen op het paneel: terug naar auto
+              if (id(laatste_stand) > 0 && ruw != id(laatste_stand)) {
+                if (id(ha_snelheid).state) id(ha_snelheid).turn_off();
+                if (id(forceer).state) id(forceer).turn_off();
+              }
+              id(laatste_stand) = ruw;
+            }
+            id(stand) = ruw;
+            id(paneelstand).publish_state(ruw);
+          }
+
+          // 2. Gewenste spanning bepalen
+          float pct = id(gekozen_pct);
+          float schuif_v = pct > 0.0f ? ${min_v} + (${max_v} - ${min_v}) * pct / 100.0f : 0.0f;
+          float paneel_v = id(stand) == 1 ? ${stand1_v} : id(stand) == 2 ? ${stand2_v} : id(stand) == 3 ? ${stand3_v} : 0.0f;
+          float doel;
+          if (id(stand) > 0) {
+            doel = id(ha_snelheid).state ? schuif_v : paneel_v;
+          } else {
+            doel = id(forceer).state ? schuif_v : 0.0f;
+          }
+
+          // 3. De schuif laten zien hoe hard de ventilator nu draait
+          float toon = 0.0f;
+          if (doel > 0.0f) {
+            toon = roundf((doel - ${min_v}) / (${max_v} - ${min_v}) * 100.0f);
+            if (toon < 1.0f) toon = 1.0f;
+            if (toon > 100.0f) toon = 100.0f;
+          }
+          if (!id(snelheid).has_state() || id(snelheid).state != toon) id(snelheid).publish_state(toon);
+
+          // 4. Uitsturen, met startstoot vanuit stilstand
+          if (doel <= 0.0f) {
+            id(pwm_uit).set_level(0.0f);
+            id(draait) = false;
+            return;
+          }
+          if (!id(draait)) {
+            id(draait) = true;
+            id(stoot_tot) = millis() + ${stoot_ms};
+          }
+          float uit = doel;
+          if ((int32_t)(id(stoot_tot) - millis()) > 0 && uit < ${stoot_v}) uit = ${stoot_v};
+          float niveau = uit / ${vol_v};
+          if (niveau > 1.0f) niveau = 1.0f;
+          id(pwm_uit).set_level(niveau);

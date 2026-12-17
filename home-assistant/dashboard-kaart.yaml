@@ -1,0 +1,26 @@
+# Kaart voor het dashboard: een schuif en een knop Auto.
+# Vervang "jaga_kamer" door de naam van je eigen apparaat.
+type: vertical-stack
+cards:
+  - type: tile
+    entity: number.jaga_kamer_ventilator_snelheid
+    name: Ventilator
+    icon: mdi:fan
+    features:
+      - type: numeric-input
+        style: slider
+  - type: tile
+    entity: button.jaga_kamer_auto
+    name: Auto
+    icon: mdi:autorenew
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.jaga_kamer_auto
+    icon_tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.jaga_kamer_auto
