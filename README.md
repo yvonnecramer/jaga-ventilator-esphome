@@ -43,6 +43,7 @@ Heb je een andere Jaga of een andere print, meet dan eerst of het principe bij j
 | --- | --- |
 | [docs/onderdelen.md](docs/onderdelen.md) | Onderdelenlijst en gereedschap |
 | [docs/schema.md](docs/schema.md) | Schema van de tussenprint en uitleg |
+| [docs/schema.pdf](docs/schema.pdf) | Hetzelfde schema als getekend circuitdiagram (pdf) |
 | [docs/bouwen.md](docs/bouwen.md) | Indeling van de gaatjesprint, soldeervolgorde en controlemetingen |
 | [docs/aansluiten-en-ijken.md](docs/aansluiten-en-ijken.md) | Aansluiten op de Jaga, vooraf meten en ijken |
 | [docs/metingen.md](docs/metingen.md) | Mijn meetwaarden, bekende beperkingen en open punten |
