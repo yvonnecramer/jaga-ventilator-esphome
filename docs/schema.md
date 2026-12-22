@@ -15,6 +15,16 @@ De print doet twee dingen: het stuursignaal van de Jaga meten, en het PWM-signaa
 
 ## Schema
 
+Het schema staat ook als getekend circuitdiagram in [schema.pdf](schema.pdf). Dat diagram is gemaakt door een medegebruiker op Tweakers en is gecontroleerd tegen het ontwerp hieronder: de verbindingen en waarden komen overeen.
+
+Bij het lezen van de pdf:
+
+- Bij K3 staat "M5Stack Atom". Bedoeld is de Atom S3 Lite; de pennen G5 en G6 gelden voor dat type.
+- De elco's zijn 50 V-typen. C4 hangt aan 24 V en moet minimaal 35 V zijn.
+- Bij K4 staat ook de oudere DBH-controller met klemmenblok (bruin = 24 V, zwart = GND). Die variant heb ik zelf niet en is door mij niet getest. Meet daar eerst of de 24 V gelijkspanning is en in standby blijft staan, en of het stuursignaal op de witte ventilatordraad een gelijkspanning per stand is.
+
+Hieronder hetzelfde schema in tekst:
+
 ```
 METING VAN HET JAGA-SIGNAAL
 
